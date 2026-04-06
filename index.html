@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CJ Tech - Controle de Estoque</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background: #0f172a;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    input[type="number"]::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+  </style>
+</head>
+<body class="text-white min-h-screen">
+
+  <div class="max-w-5xl mx-auto p-6">
+    <div class="flex items-center gap-3 mb-8">
+      <div class="w-12 h-12 rounded-xl bg-amber-500 flex items-center justify-center text-slate-900 font-bold text-xl">
+        CJ
+      </div>
+      <div>
+        <h1 class="text-3xl font-bold">Controle de Estoque</h1>
+        <p class="text-slate-400 text-sm">Sistema profissional simples para sua loja</p>
+      </div>
+    </div>
+
+    <!-- DASHBOARD -->
+    <div class="grid md:grid-cols-3 gap-4 mb-6">
+      <div class="bg-slate-800 rounded-2xl p-5 shadow">
+        <p class="text-slate-400 text-sm mb-1">Produtos</p>
+        <h2 id="totalProdutos" class="text-3xl font-bold text-amber-400">0</h2>
+      </div>
+
+      <div class="bg-slate-800 rounded-2xl p-5 shadow">
+        <p class="text-slate-400 text-sm mb-1">Itens Totais</p>
+        <h2 id="totalItens" class="text-3xl font-bold text-amber-400">0</h2>
+      </div>
+
+      <div class="bg-slate-800 rounded-2xl p-5 shadow">
+        <p class="text-slate-400 text-sm mb-1">Sem Estoque</p>
+        <h2 id="semEstoque" class="text-3xl font-bold text-red-400">0</h2>
+      </div>
+    </div>
+
+    <!-- FORM -->
+    <form id="produtoForm" class="bg-slate-800 rounded-2xl p-5 mb-6 shadow">
+      <div class="grid md:grid-cols-12 gap-4">
+        <div class="md:col-span-5">
+          <label class="block text-sm text-slate-300 mb-1">Nome</label>
+          <input id="nome" type="text" placeholder="Nome do produto"
+            class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 outline-none focus:border-amber-400" />
+        </div>
+
+        <div class="md:col-span-3">
+          <label class="block text-sm text-slate-300 mb-1">Quantidade</label>
+          <input id="quantidade" type="number" min="0" placeholder="0"
+            class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 outline-none focus:border-amber-400" />
+        </div>
+
+        <div class="md:col-span-3">
+          <label class="block text-sm text-slate-300 mb-1">Categoria</label>
+          <input id="categoria" type="text" placeholder="Opcional"
+            class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 outline-none focus:border-amber-400" />
+        </div>
+
+        <div class="md:col-span-1 flex items-end">
+          <button type="submit" id="btnSalvar"
+            class="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold rounded-xl py-3 transition">
+            +
+          </button>
+        </div>
+
+        <div class="md:col-span-12">
+          <label class="block text-sm text-slate-300 mb-1">Foto do Produto</label>
+          <input id="foto" type="file" accept="image/*"
+            class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3" />
+        </div>
+
+        <div class="md:col-span-12">
+          <img id="preview" class="hidden w-full max-w-xs h-48 object-cover rounded-xl border border-slate-700 shadow-md" alt="Preview da imagem" />
+        </div>
+      </div>
+    </form>
+
+    <!-- BUSCA -->
+    <div class="mb-6">
+      <input id="busca" type="text" placeholder="Buscar produto..."
+        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 outline-none focus:border-amber-400" />
+    </div>
+
+    <!-- LISTA -->
+    <div id="listaProdutos" class="space-y-4"></div>
+
+    <p id="mensagemVazia" class="hidden text-center text-slate-400 py-10">
+      Nenhum produto cadastrado.
+    </p>
+  </div>
+
+  <script>
+    let produtos = [];
+    let editandoId = null;
+
+    const produtoForm = document.getElementById("produtoForm");
+    const nomeInput = document.getElementById("nome");
+    const quantidadeInput = document.getElementById("quantidade");
+    const categoriaInput = document.getElementById("categoria");
+    const fotoInput = document.getElementById("foto");
+    const preview = document.getElementById("preview");
+    const buscaInput = document.getElementById("busca");
+    const listaProdutos = document.getElementById("listaProdutos");
+    const mensagemVazia = document.getElementById("mensagemVazia");
+    const btnSalvar = document.getElementById("btnSalvar");
+
+    function carregarProdutos() {
+      const dados = localStorage.getItem("cjtech_estoque");
+      produtos = dados ? JSON.parse(dados) : [];
+    }
+
+    function salvarProdutos() {
+      localStorage.setItem("cjtech_estoque", JSON.stringify(produtos));
+    }
+
+    function atualizarDashboard() {
+      document.getElementById("totalProdutos").textContent = produtos.length;
+      document.getElementById("totalItens").textContent = produtos.reduce((soma, p) => soma + p.quantidade, 0);
+      document.getElementById("semEstoque").textContent = produtos.filter(p => p.quantidade === 0).length;
+    }
+
+    function resetFormulario() {
+      produtoForm.reset();
+      preview.src = "";
+      preview.classList.add("hidden");
+      editandoId = null;
+      btnSalvar.textContent = "+";
+    }
+
+    fotoInput.addEventListener("change", function () {
+      const file = this.files[0];
+
+      if (!file) {
+        preview.src = "";
+        preview.classList.add("hidden");
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        preview.src = e.target.result;
+        preview.classList.remove("hidden");
+      };
+      reader.readAsDataURL(file);
+    });
+
+    function converterImagemBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+
+        reader.onload = () => {
+          const result = reader.result;
+
+          if (result.length > 500000) {
+            const img = new Image();
+            img.onload = () => {
+              const canvas = document.createElement("canvas");
+              const ctx = canvas.getContext("2d");
+
+              const maxSize = 500;
+              let w = img.width;
+              let h = img.height;
+
+              if (w > h && w > maxSize) {
+                h = Math.round(h * maxSize / w);
+                w = maxSize;
+              } else if (h > maxSize) {
+                w = Math.round(w * maxSize / h);
+                h = maxSize;
+              }
+
+              canvas.width = w;
+              canvas.height = h;
+              ctx.drawImage(img, 0, 0, w, h);
+
+              resolve(canvas.toDataURL("image/jpeg", 0.75));
+            };
+
+            img.onerror = reject;
+            img.src = result;
+          } else {
+            resolve(result);
+          }
+        };
+
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    produtoForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+
+      const nome = nomeInput.value.trim();
+      const quantidade = parseInt(quantidadeInput.value) || 0;
+      const categoria = categoriaInput.value.trim();
+      const file = fotoInput.files[0];
+
+      if (!nome) {
+        alert("Digite o nome do produto.");
+        return;
+      }
+
+      let imagem = "";
+
+      if (editandoId !== null) {
+        const produtoAtual = produtos.find(p => p.id === editandoId);
+        imagem = produtoAtual ? produtoAtual.imagem : "";
+      }
+
+      if (file) {
+        imagem = await converterImagemBase64(file);
+      }
+
+      if (editandoId === null) {
+        const novoProduto = {
+          id: Date.now(),
+          nome,
+          quantidade,
+          categoria,
+          imagem
+        };
+
+        produtos.push(novoProduto);
+      } else {
+        const index = produtos.findIndex(p => p.id === editandoId);
+
+        if (index !== -1) {
+          produtos[index] = {
+            ...produtos[index],
+            nome,
+            quantidade,
+            categoria,
+            imagem
+          };
+        }
+      }
+
+      salvarProdutos();
+      renderizarProdutos();
+      atualizarDashboard();
+      resetFormulario();
+    });
+
+    function editarProduto(id) {
+      const produto = produtos.find(p => p.id === id);
+      if (!produto) return;
+
+      editandoId = id;
+      nomeInput.value = produto.nome;
+      quantidadeInput.value = produto.quantidade;
+      categoriaInput.value = produto.categoria || "";
+      btnSalvar.textContent = "Salvar";
+
+      if (produto.imagem) {
+        preview.src = produto.imagem;
+        preview.classList.remove("hidden");
+      } else {
+        preview.src = "";
+        preview.classList.add("hidden");
+      }
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function excluirProduto(id) {
+      const confirmar = confirm("Deseja realmente excluir este produto?");
+      if (!confirmar) return;
+
+      produtos = produtos.filter(p => p.id !== id);
+      salvarProdutos();
+      renderizarProdutos();
+      atualizarDashboard();
+    }
+
+    function alterarQuantidade(id, valor) {
+      const produto = produtos.find(p => p.id === id);
+      if (!produto) return;
+
+      produto.quantidade += valor;
+      if (produto.quantidade < 0) produto.quantidade = 0;
+
+      salvarProdutos();
+      renderizarProdutos();
+      atualizarDashboard();
+    }
+
+    function renderizarProdutos() {
+      const termo = buscaInput.value.toLowerCase().trim();
+
+      const produtosFiltrados = produtos.filter(produto =>
+        produto.nome.toLowerCase().includes(termo) ||
+        (produto.categoria && produto.categoria.toLowerCase().includes(termo))
+      );
+
+      listaProdutos.innerHTML = "";
+
+      if (produtosFiltrados.length === 0) {
+        mensagemVazia.classList.remove("hidden");
+        return;
+      }
+
+      mensagemVazia.classList.add("hidden");
+
+      produtosFiltrados.forEach(produto => {
+        const corQuantidade =
+          produto.quantidade === 0
+            ? "text-red-400"
+            : produto.quantidade <= 5
+            ? "text-amber-400"
+            : "text-green-400";
+
+        const card = document.createElement("div");
+        card.className = "bg-slate-800 rounded-2xl p-4 shadow";
+
+        card.innerHTML = `
+          <div class="grid md:grid-cols-12 gap-4 items-start">
+            ${produto.imagem ? `
+              <div class="md:col-span-3">
+                <img src="${produto.imagem}" alt="${produto.nome}"
+                  class="w-full h-40 object-cover rounded-xl border border-slate-700 shadow-md hover:scale-105 transition">
+              </div>
+              <div class="md:col-span-9">
+            ` : `
+              <div class="md:col-span-12">
+            `}
+                <div class="flex items-start justify-between gap-4">
+                  <div>
+                    <h2 class="text-xl font-bold mb-2">${produto.nome}</h2>
+                    ${produto.categoria ? `<span class="inline-block bg-slate-700 text-slate-300 text-xs px-3 py-1 rounded-full">${produto.categoria}</span>` : ""}
+                  </div>
+
+                  <div class="flex items-center gap-2">
+                    <button onclick="alterarQuantidade(${produto.id}, -1)"
+                      class="bg-slate-900 px-3 py-2 rounded-lg hover:bg-slate-700 transition">-</button>
+                    <span class="font-bold text-lg w-10 text-center ${corQuantidade}">
+                      ${produto.quantidade}
+                    </span>
+                    <button onclick="alterarQuantidade(${produto.id}, 1)"
+                      class="bg-slate-900 px-3 py-2 rounded-lg hover:bg-slate-700 transition">+</button>
+                  </div>
+                </div>
+
+                <div class="flex gap-3 mt-4">
+                  <button onclick="editarProduto(${produto.id})"
+                    class="flex-1 bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold py-2 rounded-xl transition">
+                    Editar
+                  </button>
+                  <button onclick="excluirProduto(${produto.id})"
+                    class="flex-1 bg-red-500 hover:bg-red-400 text-white font-bold py-2 rounded-xl transition">
+                    Excluir
+                  </button>
+                </div>
+              </div>
+          </div>
+        `;
+
+        listaProdutos.appendChild(card);
+      });
+    }
+
+    buscaInput.addEventListener("input", renderizarProdutos);
+
+    carregarProdutos();
+    renderizarProdutos();
+    atualizarDashboard();
+  </script>
+</body>
+</html>
